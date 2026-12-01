@@ -560,6 +560,21 @@ pub fn execute_command(app: &mut App, command: Command) {
         Command::MenuPrevItem => step_menu_item(app, -1),
         Command::MenuActivate => activate_menu_item(app),
         Command::MenuActivateItem(item) => activate_menu_row(app, item),
+        Command::SelectionAction { index, at } => {
+            let Some(action) = crate::commands::SELECTION_ACTIONS.get(index) else {
+                return;
+            };
+            // Lit before it runs, so a Cut that takes the selection — and so
+            // the bar — away still leaves the button on screen, pressed
+            // (ADR-088). One level of recursion: no action is another
+            // `SelectionAction`.
+            app.selection_flash = Some(crate::app::SelectionFlash {
+                index,
+                at,
+                until: std::time::Instant::now() + crate::app::SelectionFlash::LENGTH,
+            });
+            execute_command(app, action.command.clone());
+        }
     }
 
     // The help screen is drawn over the whole body, so it cannot outlive its

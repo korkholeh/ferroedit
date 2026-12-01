@@ -177,6 +177,20 @@ fn left_click(app: &App, rects: &LayoutRects, at: Position) -> Option<Command> {
     if let Some(index) = menu_title_at(rects, at) {
         return Some(Command::MenuOpen(index));
     }
+    // The selection bar floats over the text, so it is tested before the
+    // editor: a click on a button must run it, not move the caret and take
+    // the selection — and the bar with it — away (ADR-088). A click on a
+    // divider between two buttons does nothing.
+    if let Some(bar) = rects.selection_bar.filter(|bar| bar.contains(at)) {
+        return rects
+            .selection_buttons
+            .iter()
+            .find(|(_, rect)| rect.contains(at))
+            .map(|(index, _)| Command::SelectionAction {
+                index: *index,
+                at: (bar.x, bar.y),
+            });
+    }
     // The help screen covers the body — tabs, sidebar and editor alike — so it
     // is tested before any of them. The menu bar above it is still reachable,
     // which is how the screen is closed with the mouse: opening a menu moves

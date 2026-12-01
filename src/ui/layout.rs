@@ -164,6 +164,13 @@ pub struct LayoutRects {
     pub preview: Option<Rect>,
     /// The find/replace bar under the editor, when it is open.
     pub search: Option<SearchRects>,
+    /// The floating bar of actions over a selection, while there is one
+    /// (ADR-088), and each of its buttons as an index into
+    /// `ui::selection_bar::ACTIONS` with the cells it covers.
+    pub selection_bar: Option<Rect>,
+    pub selection_buttons: Vec<(usize, Rect)>,
+    /// The button drawn pressed, just after a click on it.
+    pub selection_pressed: Option<usize>,
     pub status_bar: Rect,
     /// Where each clickable piece of the status readout landed (ADR-058).
     /// Computed by `ui::statusbar` itself, from the same pieces it draws, so a
@@ -270,6 +277,18 @@ pub fn compute(area: Rect, app: &App) -> LayoutRects {
         _ => None,
     };
 
+    let help = app.help.as_ref().map(|_| body);
+    let covered = help.is_some()
+        || app.diff().is_some()
+        || app.log().is_some()
+        || app.image().is_some()
+        || app
+            .active()
+            .is_some_and(|tab| tab.shows_table() || tab.shows_preview())
+        || menu_popup.is_some()
+        || dialog.is_some();
+    let selection = crate::ui::selection_bar::place(app, editor, covered);
+
     LayoutRects {
         too_small: false,
         menu_bar,
@@ -284,7 +303,7 @@ pub fn compute(area: Rect, app: &App) -> LayoutRects {
         tab_overflow_right: bar.overflow_right,
         editor,
         editor_scrollbar,
-        help: app.help.as_ref().map(|_| body),
+        help,
         diff: app.diff().map(|_| pane),
         log: app.log().map(|_| pane),
         log_rows: app.log().map(|_| log_rows(app, pane)),
@@ -294,6 +313,11 @@ pub fn compute(area: Rect, app: &App) -> LayoutRects {
         table: app.active().filter(|tab| tab.shows_table()).map(|_| pane),
         preview: app.active().filter(|tab| tab.shows_preview()).map(|_| pane),
         search,
+        selection_bar: selection.as_ref().map(|placement| placement.bar),
+        selection_pressed: selection.as_ref().and_then(|placement| placement.pressed),
+        selection_buttons: selection
+            .map(|placement| placement.buttons)
+            .unwrap_or_default(),
         status_bar,
         status_zones: statusbar::zones(app, status_bar),
         dialog,

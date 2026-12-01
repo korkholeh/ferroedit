@@ -126,20 +126,36 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect, theme: &Theme) {
     if app.focus != FocusTarget::Editor {
         return;
     }
+    if let Some((x, y)) = cursor_cell(app, area) {
+        frame.set_cursor_position((x, y));
+    }
+}
+
+/// The screen cell the caret is drawn in, or `None` when it is scrolled out of
+/// the pane.
+///
+/// The one answer to "where on screen is the caret": the terminal cursor is
+/// put here, and the selection bar is anchored to it (ADR-088).
+pub fn cursor_cell(app: &App, area: Rect) -> Option<(u16, u16)> {
+    let tab = app.active()?;
+    let document = &tab.document;
+    let tab_width = document.tab_width();
+    let gutter = gutter_width(document.line_count());
+    let text_width = (area.width as usize).saturating_sub(gutter);
+    let layout = pane_layout(app, area, document.line_count());
+    let left = tab.viewport.left_col;
+    let rows = tab.viewport.visible(document, layout);
     let cursor = document.cursor();
     let col = document.cursor_visual_col();
     let index = layout
         .row_at_col(&document.line(cursor.line), tab_width, col)
         .0;
-    let Some(screen_row) = rows
+    let screen_row = rows
         .iter()
-        .position(|row| row.line == cursor.line && row.index == index)
-    else {
-        return;
-    };
-    let Some(cell) = col.0.checked_sub(rows[screen_row].row.start_col.0 + left.0) else {
-        return;
-    };
+        .position(|row| row.line == cursor.line && row.index == index)?;
+    let cell = col
+        .0
+        .checked_sub(rows[screen_row].row.start_col.0 + left.0)?;
     // A wrapped row that is full to the edge puts the caret one cell past its
     // last character — there is no column beyond it to move to, and hiding the
     // caret at the end of such a row would be worse than drawing it against the
@@ -149,10 +165,11 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect, theme: &Theme) {
     } else {
         text_width.saturating_sub(1)
     };
-    if cell <= limit {
-        let x = (gutter + cell).min(area.width.saturating_sub(1) as usize);
-        frame.set_cursor_position((area.x + x as u16, area.y + screen_row as u16));
+    if cell > limit {
+        return None;
     }
+    let x = (gutter + cell).min(area.width.saturating_sub(1) as usize);
+    Some((area.x + x as u16, area.y + screen_row as u16))
 }
 
 /// The screen rows `line` is drawn on, as the first and the last of them.

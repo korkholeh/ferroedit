@@ -577,6 +577,13 @@ pub enum Command {
     MenuPrevItem,
     MenuActivate,
     MenuActivateItem(usize),
+    /// A click on a button of the selection bar: its index in
+    /// `SELECTION_ACTIONS`, and the bar's top-left cell, where the bar stays
+    /// while the button is drawn pressed (ADR-088).
+    SelectionAction {
+        index: usize,
+        at: (u16, u16),
+    },
 }
 
 impl Command {
@@ -886,6 +893,9 @@ impl Command {
             Self::MenuPrevItem => "Previous item".into(),
             Self::MenuActivate => "Activate the item".into(),
             Self::MenuActivateItem(_) => "Activate an item".into(),
+            Self::SelectionAction { index, .. } => SELECTION_ACTIONS
+                .get(*index)
+                .map_or_else(String::new, |action| action.command.description()),
         }
     }
 }
@@ -1229,6 +1239,47 @@ fn needs_repository(command: &Command) -> bool {
             | Command::GitOpenConfig
     )
 }
+
+/// One button of the selection bar (ADR-088): its label and what a click on
+/// it runs.
+pub struct SelectionAction {
+    pub label: &'static str,
+    pub command: Command,
+    /// Whether it changes the text, and so is left off over a read-only
+    /// buffer, where it could only say that it refused (ADR-074).
+    pub edits: bool,
+}
+
+/// The selection bar's buttons, left to right. The Edit menu's names, so each is the entry the
+/// user already knows the key for; `Find` seeds the find bar with the
+/// selection.
+pub static SELECTION_ACTIONS: &[SelectionAction] = &[
+    SelectionAction {
+        label: "Cut",
+        command: Command::Cut,
+        edits: true,
+    },
+    SelectionAction {
+        label: "Copy",
+        command: Command::Copy,
+        edits: false,
+    },
+    SelectionAction {
+        label: "Paste",
+        command: Command::Paste,
+        edits: true,
+    },
+    SelectionAction {
+        label: "Delete",
+        command: Command::Delete,
+        edits: true,
+    },
+    SelectionAction {
+        label: "Find",
+        command: Command::SearchOpen,
+        edits: false,
+    },
+];
 
 const fn item(label: &'static str, command: Command) -> MenuEntry {
     MenuEntry::Item(MenuItem { label, command })

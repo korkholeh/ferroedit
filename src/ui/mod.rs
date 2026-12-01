@@ -16,6 +16,7 @@ pub mod menu;
 pub mod opening;
 pub mod scrollbar;
 pub mod search;
+pub mod selection_bar;
 pub mod statusbar;
 pub mod table;
 pub mod tabs;
@@ -84,6 +85,9 @@ pub fn render(frame: &mut Frame, app: &App, rects: &LayoutRects, theme: &Theme) 
     if let Some(area) = rects.help {
         help::render(frame, app, area, theme);
     }
+    // Over the text it belongs to, and under the menu and any dialog, which
+    // hide it anyway (ADR-088).
+    selection_bar::render(frame, rects, theme);
     search::render(frame, app, rects, theme);
     statusbar::render(frame, app, rects.status_bar, theme);
     menu::render(frame, app, rects, theme);

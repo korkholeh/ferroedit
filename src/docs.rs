@@ -204,7 +204,9 @@ rows (ADR-020), the confirm button is right there and choosing a branch by accid
 checkout. The Open browser is the exception: a click on the row that is *already* \
 selected walks into it, so browsing costs one click a step, and the wheel over its rows \
 moves the selection through them (ADR-051). Clicking in the editor places the cursor, dragging selects, and a double-click selects \
-the word under the pointer. Over a table (SPEC §65) a click selects the cell instead, dragging selects a block of \
+the word under the pointer. While text is selected, a bar of buttons floats \
+next to the cursor — Cut, Copy, Paste, Delete and Find, or only Copy and Find over a read-only file — and a \
+click on one runs it; the bar goes when the selection does (ADR-088). Over a table (SPEC §65) a click selects the cell instead, dragging selects a block of \
 cells, a click on a column's name takes the whole column and one on a record's number \
 takes the whole record; clicking away from a cell being typed into saves it, and the \
 wheel scrolls the grid while `Shift`+wheel moves it sideways. Over a picture (ADR-078) \

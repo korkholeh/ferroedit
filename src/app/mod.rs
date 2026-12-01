@@ -166,6 +166,28 @@ impl Default for MenuState {
     }
 }
 
+/// A button of the selection bar that was just clicked, drawn pressed until
+/// `until` (ADR-088).
+#[derive(Debug, Clone, Copy)]
+pub struct SelectionFlash {
+    /// Index into `commands::SELECTION_ACTIONS`.
+    pub index: usize,
+    /// The bar's top-left cell when it was clicked. The bar stays there while
+    /// the button is lit, even if the click took the selection away.
+    pub at: (u16, u16),
+    pub until: Instant,
+}
+
+impl SelectionFlash {
+    /// How long a clicked button stays lit: long enough to be seen on a slow
+    /// link, short enough not to be in the way of the next thing.
+    pub const LENGTH: Duration = Duration::from_millis(200);
+
+    pub fn is_live(&self) -> bool {
+        Instant::now() < self.until
+    }
+}
+
 /// The last place the editor was clicked, for double-click detection.
 ///
 /// Crossterm reports presses, not double clicks, so the second click of a pair
@@ -206,6 +228,8 @@ pub struct App {
     pub tab_bar_width: u16,
     pub sidebar: SidebarState,
     pub menu: MenuState,
+    /// The selection bar's button that was just clicked (ADR-088).
+    pub selection_flash: Option<SelectionFlash>,
     pub focus: FocusTarget,
     pub git: GitState,
     pub notifications: Notifications,
@@ -286,6 +310,7 @@ impl App {
                 scroll: 0,
             },
             menu: MenuState::default(),
+            selection_flash: None,
             focus: FocusTarget::Editor,
             git: GitState::default(),
             notifications: Notifications::default(),

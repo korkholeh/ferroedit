@@ -3409,3 +3409,37 @@ usual case, and the syntax picker the rest.
 
 **Cost.** One grammar file, five enum variants, and one method moved from `SyntaxTheme` to
 `Theme`.
+
+## ADR-088: Actions on a selection float beside it, not behind the right button
+
+**Decision.** While the focused editor has a text selection, `ui::selection_bar` draws one
+row of buttons — Cut, Copy, Paste, Delete, Find — on the row above the caret, or below it
+when the caret is on the pane's top row. The bar is pushed left so it stays inside the
+pane. `layout::compute` places it each frame from the selection and the caret, so it goes
+when the selection does without any state to clear. A click on a button resolves to that
+button's existing `Command`. Over a read-only buffer (ADR-074) the three that edit are left
+off.
+
+**Why not a context menu.** A right-click menu was built first and dropped. Most terminal
+emulators keep the right button for their own menu. With mouse reporting on, some pass it
+through and some do not, and which one a user has is outside the editor's control. A bar
+that appears on its own needs no button the terminal might take.
+
+**Anchored to the caret.** The caret is the end of the selection the user just made: where
+a drag let go, or where `Shift`+arrows stopped. `ui::editor::cursor_cell` is the one
+answer to where it is on screen. The terminal cursor and the bar both use it, so they
+cannot disagree. A caret scrolled out of the pane takes the bar with it.
+
+**Hidden** when focus is elsewhere, and under anything drawn over the text: a table,
+preview, viewer, help screen, open menu or dialog. The find bar takes focus, so `Find`
+hides the bar it was pressed on.
+
+**A click is seen to land.** A clicked button is drawn in the menu's selection colours for
+200 ms (`SelectionFlash`). The click is `Command::SelectionAction`, which lights the button
+and then runs its command. While the button is lit, the bar stays where it was clicked,
+even with no selection left. Otherwise Cut and Delete, which take the selection away, would
+remove the bar in the same frame, and the feedback would never be seen. The main loop wakes
+when the light is due to go out, the same way it wakes for an expiring notification.
+
+**Cost.** One module, a `Command` variant, three `LayoutRects` fields, a field on `App`,
+and the caret's cell moved out of the editor's renderer into a function of its own.

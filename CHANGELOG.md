@@ -12,6 +12,12 @@ version, so that heading becomes the new version's on the way out (see
 
 ### Added
 
+- **Selected text gets a bar of actions.** While something is selected in the editor, a
+  one-row bar of buttons — Cut, Copy, Paste, Delete, Find — floats on the row above the
+  cursor (below it on the pane's top row), and a click on one runs it. The clicked button
+  lights up for a moment, even after Cut or Delete has taken the selection away. Otherwise
+  the bar goes away the moment the selection does. Over a read-only file it offers only
+  Copy and Find (ADR-088).
 - **A diff reads like one.** `.diff`, `.patch` and `.rej` files — and a file with no
   extension that starts with `diff` or `Index:` — are highlighted: added, removed and
   changed lines in the colours the Git panel and diff view use for them, `@@` ranges in

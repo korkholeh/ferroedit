@@ -374,7 +374,17 @@ fn next_event(rx: &mpsc::Receiver<AppEvent>, app: &App) -> Wait {
             Err(mpsc::TryRecvError::Disconnected) => Wait::Closed,
         };
     }
-    match app.notifications.expires_at() {
+    // A lit button of the selection bar has to go dark on time with nothing
+    // else happening, the same way a notification has to expire (ADR-088).
+    let flash = app
+        .selection_flash
+        .filter(|flash| flash.is_live())
+        .map(|flash| flash.until);
+    let deadline = match (app.notifications.expires_at(), flash) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
+    match deadline {
         Some(deadline) => {
             let timeout = deadline.saturating_duration_since(Instant::now());
             match rx.recv_timeout(timeout) {
