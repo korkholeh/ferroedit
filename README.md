@@ -180,6 +180,18 @@ the colours it actually painted.
     pixels to a cell — with what the file is down the left, and zoom and panning on the
     keys and the mouse.</td>
   </tr>
+  <tr>
+    <td><img src="assets/markdown.png" alt="A Markdown file shown typeset, with task boxes, a note, a framed table and an outline of its headings on the right"></td>
+    <td><img src="assets/patch.png" alt="A .patch file open in the editor, its added, removed, header and hunk lines each in their own colour"></td>
+  </tr>
+  <tr>
+    <td><b>Markdown, typeset.</b> <code>F7</code> turns a <code>.md</code> tab into a
+    read-only preview — headings, task boxes, alerts, framed tables — with an outline of
+    the headings down the right that marks where you are.</td>
+    <td><b>A patch reads like a diff.</b> A <code>.diff</code> or <code>.patch</code> file
+    is highlighted as one: added and removed lines in the diff view's colours, file
+    headers in bold, <code>@@</code> ranges with the function after them.</td>
+  </tr>
 </table>
 
 ## Keyboard shortcuts

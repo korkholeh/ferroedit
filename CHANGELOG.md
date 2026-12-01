@@ -34,6 +34,12 @@ version, so that heading becomes the new version's on the way out (see
   the editor cannot write to, such as `/usr/local/bin` without sudo, is reported before
   anything is downloaded (ADR-089).
 
+### Changed
+
+- **The README shows the Markdown preview and a highlighted patch.** Two more captures of
+  the running editor: a `.md` file typeset beside its outline, and a `.patch` open in the
+  editor with its added, removed, header and hunk lines told apart.
+
 ##  [0.1.11] — 2026-11-26
 
 ### Added
