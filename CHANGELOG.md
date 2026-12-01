@@ -12,6 +12,14 @@ version, so that heading becomes the new version's on the way out (see
 
 ### Added
 
+- **A diff reads like one.** `.diff`, `.patch` and `.rej` files — and a file with no
+  extension that starts with `diff` or `Index:` — are highlighted: added, removed and
+  changed lines in the colours the Git panel and diff view use for them, `@@` ranges in
+  the hunk colour with the function after them as a function, file headers in bold and
+  git's `index`/mode lines quietly. Inside a hunk a line starting `---` is a deletion, so
+  a removed `-- comment` of SQL or Lua is no longer drawn as a file header. Unified,
+  context and normal diffs are all read, and a fenced ```` ```diff ```` block in the
+  Markdown preview is coloured the same way (ADR-087).
 - **A Markdown file can be read typeset.** `F7` — or *View ▸ Markdown Preview* — swaps a
   `.md` tab between its text and a read-only preview: headings in colour with the top two
   underlined, bullets and numbers with hanging indents, ticked and unticked task boxes,

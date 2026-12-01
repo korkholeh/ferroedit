@@ -3372,3 +3372,40 @@ a `preview` rect hit-tested before the editor's, and `ui::image`'s colour helper
 crate-visible. The text measure is capped at 100 columns, so a very wide terminal shows a
 column of prose and not a line the eye loses on the way back.
 
+## ADR-087: A diff is highlighted by a grammar of our own, in the Git colours
+
+**Decision.** `assets/syntaxes/Diff.sublime-syntax` is a hand-written grammar named `Diff`
+for `.diff`, `.patch` and `.rej`. It replaces the grammar of the same name in syntect's
+default set: `build.rs` adds this folder after the defaults, and syntect's lookups by name
+and by extension both take the last match. Its lines fold into five new `StyleKind`s —
+`Inserted`, `Deleted`, `Changed`, `Hunk` and `Header` — and `Theme::syntax_style` draws
+the first four in `git_added`, `git_deleted`, `git_modified` and `diff_hunk`, and a header
+bold in the text colour. git's extended header lines (`index`, the mode lines, renames)
+are `Comment`; the text after `@@ … @@` is `Function`.
+
+**Why not the default grammar.** Its scopes mapped to nothing in `SCOPE_KINDS`, so a
+patch was plain text; and mapping them would not have been enough. It leaves `diff --git`
+and `index` unscoped, and it reads every line that starts with `--- ` as a file header,
+which turns a deleted `-- comment` of SQL, Lua or Haskell into one. Here a hunk is a
+context entered at `@@` (or a context diff's `***************`) and left at the first line
+that cannot belong to one — anything not starting with a space, `+`, `-`, `!`, `\`, `@`
+or `*`. Inside it `---` and `+++` are a deletion and an insertion, unless the rest of the
+line is plainly a file name: `a/`, `b/`, `/dev/null`, or the tab and timestamp `diff -u`
+writes. That keeps two concatenated `diff -u` outputs readable with no `diff` line between
+them.
+
+**Why kinds of their own.** `String` and `Invalid` are green and red in most themes, and
+borrowing them would have coloured a diff for free. But they are a language's colours,
+chosen per theme for code, and a diff is read by colour alone: added and removed should be
+the same two colours in a `.patch` tab as in the Git panel and the diff view that show the
+same change. Those colours are `Theme` fields, not `SyntaxTheme` ones, so the style of a
+kind moved from `SyntaxTheme::style` to `Theme::syntax_style`. The Markdown preview's code
+blocks go through it too, so a ```` ```diff ```` fence is coloured the same way.
+
+**Not detected.** A `git format-patch` mail saved without an extension starts with
+`From <sha>`, which the Dockerfile grammar's `FROM image` rule claims first. Rarer than a
+Dockerfile, so the first-line match is only `diff` and `Index:`; the extension covers the
+usual case, and the syntax picker the rest.
+
+**Cost.** One grammar file, five enum variants, and one method moved from `SyntaxTheme` to
+`Theme`.

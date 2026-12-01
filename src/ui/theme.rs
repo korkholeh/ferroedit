@@ -831,33 +831,46 @@ pub struct SyntaxTheme {
     pub invalid: Color,
 }
 
-impl SyntaxTheme {
+impl Theme {
     /// How a run of one kind is drawn.
     ///
     /// Foreground only, deliberately: the selection sets a background, and a
     /// syntax colour that also set one would paint over it (Phase 3).
-    pub fn style(&self, kind: StyleKind) -> Style {
+    ///
+    /// On `Theme` rather than on `SyntaxTheme` because a diff's kinds are not
+    /// a language's: they are drawn in the colours the Git panel and the diff
+    /// view already use for the same three things, so a `.patch` opened in a
+    /// tab reads the way the same change does in the view (ADR-087).
+    pub fn syntax_style(&self, kind: StyleKind) -> Style {
+        let syntax = &self.syntax;
         let colour = match kind {
-            StyleKind::Text => self.text,
-            StyleKind::Comment => self.comment,
-            StyleKind::String => self.string,
-            StyleKind::Number => self.number,
-            StyleKind::Constant => self.constant,
-            StyleKind::Keyword => self.keyword,
-            StyleKind::Operator => self.operator,
-            StyleKind::Function => self.function,
-            StyleKind::Type => self.type_name,
-            StyleKind::Variable => self.variable,
-            StyleKind::Tag => self.tag,
-            StyleKind::Attribute => self.attribute,
-            StyleKind::Punctuation => self.punctuation,
+            StyleKind::Text => syntax.text,
+            StyleKind::Comment => syntax.comment,
+            StyleKind::String => syntax.string,
+            StyleKind::Number => syntax.number,
+            StyleKind::Constant => syntax.constant,
+            StyleKind::Keyword => syntax.keyword,
+            StyleKind::Operator => syntax.operator,
+            StyleKind::Function => syntax.function,
+            StyleKind::Type => syntax.type_name,
+            StyleKind::Variable => syntax.variable,
+            StyleKind::Tag => syntax.tag,
+            StyleKind::Attribute => syntax.attribute,
+            StyleKind::Punctuation => syntax.punctuation,
             // Underlined as well as red: the one kind that means "this is
             // broken" should survive a terminal whose palette flattens reds.
             StyleKind::Invalid => {
                 return Style::new()
-                    .fg(self.invalid)
+                    .fg(syntax.invalid)
                     .add_modifier(Modifier::UNDERLINED)
             }
+            StyleKind::Inserted => self.git_added,
+            StyleKind::Deleted => self.git_deleted,
+            StyleKind::Changed => self.git_modified,
+            StyleKind::Hunk => self.diff_hunk,
+            // Bold in the text colour, the way `git diff` draws it: a header
+            // is found by its weight, and every colour is already spoken for.
+            StyleKind::Header => return Style::new().fg(syntax.text).add_modifier(Modifier::BOLD),
         };
         Style::new().fg(colour)
     }

@@ -370,7 +370,7 @@ fn visible_spans(
 /// flattening into one block — which is what makes both a selection and a
 /// search hit readable.
 fn paint_style(theme: &Theme, (kind, behind): Paint) -> Style {
-    let style = theme.syntax.style(kind);
+    let style = theme.syntax_style(kind);
     match behind {
         Behind::Nothing => style,
         Behind::Hit => style.patch(theme.search_match),
@@ -728,7 +728,7 @@ mod tests {
                     StyleKind::Number,
                 ]
                 .into_iter()
-                .find(|kind| theme.syntax.style(*kind).fg == span.style.fg)
+                .find(|kind| theme.syntax_style(*kind).fg == span.style.fg)
                 .expect("the span's colour is one of the kinds this test uses");
                 (span.content.into_owned(), kind)
             })

@@ -147,7 +147,7 @@ fn style(look: Look, theme: &Theme, code: Color) -> Style {
         Tone::Heading(4) => syntax.type_name,
         Tone::Heading(_) => syntax.tag,
         Tone::Code => syntax.string,
-        Tone::Syntax(kind) => syntax.style(kind).fg.unwrap_or(theme.foreground),
+        Tone::Syntax(kind) => theme.syntax_style(kind).fg.unwrap_or(theme.foreground),
         Tone::Link => theme.directory,
         Tone::Quote => syntax.comment,
         Tone::Marker => theme.border_focused,

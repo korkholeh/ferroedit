@@ -53,6 +53,19 @@ pub enum StyleKind {
     Punctuation,
     /// The grammar itself says this is wrong — an unterminated string, say.
     Invalid,
+    /// A line a diff adds, removes or changes (ADR-087).
+    ///
+    /// Kinds of their own rather than `String` and `Invalid` borrowed: a diff
+    /// is read by its colour, and the colours that mean "added" and "removed"
+    /// everywhere else in the editor — the Git panel, the diff view — are the
+    /// ones these are drawn in.
+    Inserted,
+    Deleted,
+    Changed,
+    /// The `@@ … @@` line that says where a hunk is.
+    Hunk,
+    /// The lines that name the file a diff is about.
+    Header,
 }
 
 /// One run of a line that shares a style.
@@ -71,6 +84,14 @@ pub struct Token {
 /// before `constant`, and `keyword.operator` before `keyword`, or the general
 /// entry swallows the specific one.
 const SCOPE_KINDS: &[(&str, StyleKind)] = &[
+    // A diff's lines first: the `+` that opens an inserted line is also
+    // scoped as punctuation, and the whole line is one colour.
+    ("markup.inserted", StyleKind::Inserted),
+    ("markup.deleted", StyleKind::Deleted),
+    ("markup.changed", StyleKind::Changed),
+    ("meta.diff.range", StyleKind::Hunk),
+    ("meta.diff.index", StyleKind::Comment),
+    ("meta.diff.header", StyleKind::Header),
     ("comment", StyleKind::Comment),
     ("constant.character.escape", StyleKind::Constant),
     ("constant.numeric", StyleKind::Number),
@@ -453,6 +474,158 @@ mod tests {
         let line = runs("Dockerfile", "FROM rust:1.75 AS build");
         assert_eq!(line[0], ("FROM".into(), StyleKind::Keyword));
         assert!(line.contains(&("AS".into(), StyleKind::Operator)));
+    }
+
+    /// Every line of a document, each as the one kind it is painted in — or
+    /// `None` when the line has more than one, or none.
+    fn line_kinds(syntax_name: &str, text: &str) -> Vec<(String, Option<StyleKind>)> {
+        let syntax = syntax_set().find_syntax_by_name(syntax_name).unwrap();
+        let mut state = LineState::new(syntax);
+        let mut tokens = Vec::new();
+        text.lines()
+            .map(|line| {
+                state
+                    .highlight(&format!("{line}\n"), line.len(), &mut tokens)
+                    .expect("the fixture parses");
+                let kind = match tokens.as_slice() {
+                    [only] => Some(only.kind),
+                    _ => None,
+                };
+                (line.to_string(), kind)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_diff_is_detected_by_extension_and_by_its_first_line() {
+        for name in ["fix.diff", "0001-fix.patch", "main.rs.rej"] {
+            assert_eq!(detect(Some(Path::new(name)), "").name, "Diff", "{name}");
+        }
+        assert_eq!(detect(None, "").name, "Plain Text");
+        assert_eq!(
+            detect(Some(Path::new("changes")), "diff --git a/x b/x").name,
+            "Diff"
+        );
+    }
+
+    #[test]
+    fn a_git_diff_paints_each_line_as_what_it_is() {
+        let text = "diff --git a/q.sql b/q.sql\n\
+                    index 1a2b3c4..5d6e7f8 100644\n\
+                    --- a/q.sql\n\
+                    +++ b/q.sql\n\
+                    @@ -1,3 +1,3 @@\n\
+                    \x20select 1;\n\
+                    --- a comment that was removed\n\
+                    +++ one that was added\n\
+                    -old\n\
+                    +new\n\
+                    \\ No newline at end of file\n\
+                    diff --git a/r b/r\n";
+        let kinds: Vec<_> = line_kinds("Diff", text)
+            .into_iter()
+            .map(|(_, kind)| kind)
+            .collect();
+        use StyleKind::*;
+        assert_eq!(
+            kinds,
+            vec![
+                Some(Header),
+                Some(Comment),
+                Some(Header),
+                Some(Header),
+                Some(Hunk),
+                Some(Text),
+                // Inside a hunk a leading `-` is a deletion, whatever follows:
+                // the default grammar drew these two as file headers.
+                Some(Deleted),
+                Some(Inserted),
+                Some(Deleted),
+                Some(Inserted),
+                Some(Comment),
+                // And the hunk is over when a line could not be part of one.
+                Some(Header),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hunk_header_names_the_function_it_is_in() {
+        assert_eq!(
+            runs("Diff", "@@ -10,4 +10,5 @@ fn main() {"),
+            vec![
+                ("@@ -10,4 +10,5 @@".into(), StyleKind::Hunk),
+                (" fn main() {".into(), StyleKind::Function),
+            ]
+        );
+    }
+
+    #[test]
+    fn two_concatenated_unified_diffs_keep_their_file_headers() {
+        let text = "--- old/a.txt\t2026-11-30 10:00:00\n\
+                    +++ new/a.txt\t2026-11-30 10:01:00\n\
+                    @@ -1 +1 @@\n\
+                    -x\n\
+                    +y\n\
+                    --- old/b.txt\t2026-11-30 10:00:00\n\
+                    +++ new/b.txt\t2026-11-30 10:01:00\n";
+        let kinds: Vec<_> = line_kinds("Diff", text)
+            .into_iter()
+            .map(|(_, kind)| kind)
+            .collect();
+        use StyleKind::*;
+        assert_eq!(
+            kinds,
+            vec![
+                Some(Header),
+                Some(Header),
+                Some(Hunk),
+                Some(Deleted),
+                Some(Inserted),
+                Some(Header),
+                Some(Header),
+            ]
+        );
+    }
+
+    #[test]
+    fn context_and_normal_diffs_are_coloured_too() {
+        let context = "*** a.txt\t2026-11-30\n\
+                       --- b.txt\t2026-11-30\n\
+                       ***************\n\
+                       *** 1,2 ****\n\
+                       ! old\n\
+                       --- 1,2 ----\n\
+                       ! new\n\
+                       + more\n";
+        let kinds: Vec<_> = line_kinds("Diff", context)
+            .into_iter()
+            .map(|(_, kind)| kind)
+            .collect();
+        use StyleKind::*;
+        assert_eq!(
+            kinds,
+            vec![
+                Some(Header),
+                Some(Header),
+                Some(Hunk),
+                Some(Hunk),
+                Some(Changed),
+                Some(Hunk),
+                Some(Changed),
+                Some(Inserted),
+            ]
+        );
+
+        let normal = "2c2\n< old\n---\n> new\n";
+        let kinds: Vec<_> = line_kinds("Diff", normal)
+            .into_iter()
+            .map(|(_, kind)| kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![Some(Hunk), Some(Deleted), Some(Punctuation), Some(Inserted)]
+        );
     }
 
     #[test]
