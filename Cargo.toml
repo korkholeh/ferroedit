@@ -94,6 +94,10 @@ default = []
 # breaks the pure-static goal, and is useless over SSH (ADR-005).
 native-clipboard = ["dep:arboard"]
 
+[profile.dev]
+# Incremental cache grew target/debug to tens of GB; full rebuilds are cheap enough.
+incremental = false
+
 [profile.release]
 opt-level = 3
 lto = true
