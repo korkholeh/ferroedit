@@ -1,10 +1,9 @@
-//! Checking GitHub for a newer release, off the UI thread.
+//! Checking GitHub for a newer release, off the UI thread, and — when the user
+//! says so — installing it (`install`, ADR-089).
 //!
-//! The editor cannot update itself: it ships as one binary that `install.sh`
-//! puts in place (ADR-060), and a program that rewrites its own file while it
-//! is running is a much larger promise than "there is a 0.2.0". So everything
-//! here answers one question — is the newest published release newer than this
-//! build? — and the answer is a sentence, not an action.
+//! The check answers one question — is the newest published release newer
+//! than this build? — and the answer is a sentence. Acting on it is a separate
+//! step the user takes: the editor never replaces itself unasked.
 //!
 //! There is no HTTP client in the dependency tree and this does not add one.
 //! `curl` and `wget` are what `install.sh` already requires of the machine
@@ -19,6 +18,8 @@ use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::event::AppEvent;
+
+pub mod install;
 
 /// What this build calls itself, which is the left-hand side of every
 /// comparison here.
@@ -124,11 +125,11 @@ pub fn headline(latest: &str) -> String {
 /// It carries the action rather than the URL. The status bar is the first
 /// thing a narrow terminal takes columns from (ADR-039), and half a URL is
 /// worse than no URL — where the dialog has a box it can size to the address,
-/// this has whatever is left beside the readouts. Re-running the install line
-/// is what upgrades an installed FerroEdit anyway; the address is for the
-/// reader who wants to look first, and it is in the dialog.
+/// this has whatever is left beside the readouts. The action is the menu entry
+/// that installs it (ADR-089); the address is for the reader who wants to look
+/// first, and it is in the dialog.
 pub fn announcement(latest: &str) -> String {
-    format!("FerroEdit {latest} is out — re-run the install script")
+    format!("FerroEdit {latest} is out — Help ▸ Install Update")
 }
 
 /// Runs a check on a thread of its own and answers on the main loop's channel.

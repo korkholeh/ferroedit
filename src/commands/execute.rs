@@ -33,6 +33,7 @@ use crate::git::diff::DiffSide;
 use crate::git::models::{Change, Operation};
 use crate::git::{GitJob, JobFailure, JobOutcome, LogScope};
 use crate::syntax::highlighter;
+use crate::update::install::InstallOutcome;
 use crate::update::{self, UpdateCheck, UpdateOutcome};
 
 pub fn execute_command(app: &mut App, command: Command) {
@@ -532,6 +533,8 @@ pub fn execute_command(app: &mut App, command: Command) {
         Command::CheckForUpdates => check_for_updates(app),
         Command::ToggleUpdateChecks => toggle_update_checks(app),
         Command::UpdateCheckFinished(check) => finish_update_check(app, check),
+        Command::InstallUpdate => install_update(app),
+        Command::UpdateInstallFinished(outcome) => finish_update_install(app, outcome),
 
         Command::ShowHelp => show_help(app),
         Command::HelpClose => close_help(app),
@@ -2814,6 +2817,7 @@ fn finish_update_check(app: &mut App, check: UpdateCheck) {
 
     match check.outcome {
         UpdateOutcome::Available { latest } => {
+            app.update_available = Some(latest.clone());
             if check.asked_for {
                 let return_focus = dialog_return_focus(app);
                 open_dialog(app, DialogState::update_available(&latest, return_focus));
@@ -2828,6 +2832,7 @@ fn finish_update_check(app: &mut App, check: UpdateCheck) {
             }
         }
         UpdateOutcome::UpToDate => {
+            app.update_available = None;
             if check.asked_for {
                 app.notifications.info(format!(
                     "FerroEdit {} is the latest release",
@@ -2842,6 +2847,53 @@ fn finish_update_check(app: &mut App, check: UpdateCheck) {
             } else {
                 log::warn!("the start-up update check failed: {reason}");
             }
+        }
+    }
+}
+
+/// Downloads the release the last check found and puts it in place of the
+/// running binary (ADR-089).
+///
+/// Only ever on the user's word — the dialog's Update button or the menu
+/// entry — never as a consequence of a check: replacing a program is not
+/// something a background request gets to decide.
+fn install_update(app: &mut App) {
+    let Some(latest) = app.update_available.clone() else {
+        app.notifications
+            .info("No newer release known — Help ▸ Check for Updates first");
+        return;
+    };
+    if app.update_installing {
+        app.notifications
+            .info("The update is already being installed");
+        return;
+    }
+    // Same rule as the check: a headless `App` has nowhere to answer and must
+    // not reach the network.
+    let Some(events) = app.events.clone() else {
+        log::warn!("no event channel, so the update cannot be installed");
+        return;
+    };
+    app.update_installing = true;
+    app.notifications
+        .info(format!("Downloading FerroEdit {latest}…"));
+    update::install::spawn(events, latest);
+}
+
+/// Reports what an install did. Either way the user started it and is waiting,
+/// so either way it is said.
+fn finish_update_install(app: &mut App, outcome: InstallOutcome) {
+    app.update_installing = false;
+    match outcome {
+        InstallOutcome::Installed { version, path } => {
+            app.update_available = None;
+            log::info!("installed FerroEdit {version} at {}", path.display());
+            let return_focus = dialog_return_focus(app);
+            open_dialog(app, DialogState::update_installed(&version, return_focus));
+        }
+        InstallOutcome::Failed(reason) => {
+            app.notifications
+                .error(format!("Could not install the update: {reason}"));
         }
     }
 }
@@ -8175,8 +8227,96 @@ five",
         // The address alone in the body, so a narrow terminal cannot cut it in
         // half: a truncated URL is worse than no URL.
         assert_eq!(dialog.prompt(), crate::update::RELEASES_URL);
-        assert_eq!(dialog.buttons.len(), 1);
-        assert_eq!(dialog.command_at(0), None, "there is nothing to answer");
+        assert_eq!(dialog.buttons.len(), 2);
+        assert_eq!(dialog.command_at(0), Some(Command::InstallUpdate));
+        assert_eq!(dialog.command_at(1), None, "Later only dismisses");
+        assert_eq!(app.update_available.as_deref(), Some("9.9.9"));
+    }
+
+    /// The menu entry is greyed until a check has found something, and again
+    /// while an install is under way.
+    #[test]
+    fn install_update_is_only_offered_once_there_is_something_to_install() {
+        let mut app = app();
+        assert!(!crate::commands::menu_enabled(
+            &app,
+            &Command::InstallUpdate
+        ));
+
+        execute_command(
+            &mut app,
+            checked(
+                false,
+                UpdateOutcome::Available {
+                    latest: "9.9.9".into(),
+                },
+            ),
+        );
+        assert!(crate::commands::menu_enabled(&app, &Command::InstallUpdate));
+
+        app.update_installing = true;
+        assert!(!crate::commands::menu_enabled(
+            &app,
+            &Command::InstallUpdate
+        ));
+    }
+
+    /// With nothing found there is nothing to install, and the menu says how
+    /// to find something instead of silently doing nothing.
+    #[test]
+    fn installing_with_no_known_release_says_how_to_find_one() {
+        let mut app = app();
+        execute_command(&mut app, Command::InstallUpdate);
+        assert!(!app.update_installing);
+        let said = &app.notifications.current().expect("a message").message;
+        assert!(said.contains("Check for Updates"), "{said}");
+    }
+
+    /// A headless `App` must not reach the network, even with a release known.
+    #[test]
+    fn installing_with_nowhere_to_answer_starts_nothing() {
+        let mut app = app();
+        app.update_available = Some("9.9.9".into());
+        execute_command(&mut app, Command::InstallUpdate);
+        assert!(!app.update_installing);
+    }
+
+    #[test]
+    fn a_finished_install_says_to_restart_and_forgets_the_release() {
+        let mut app = app();
+        app.update_available = Some("9.9.9".into());
+        app.update_installing = true;
+        execute_command(
+            &mut app,
+            Command::UpdateInstallFinished(InstallOutcome::Installed {
+                version: "9.9.9".into(),
+                path: "/x/ferroedit".into(),
+            }),
+        );
+        assert!(!app.update_installing);
+        assert_eq!(app.update_available, None);
+        let dialog = app.dialog.as_ref().expect("a dialog");
+        assert!(dialog.title.contains("9.9.9"), "{}", dialog.title);
+        assert!(dialog.prompt().contains("Restart"), "{}", dialog.prompt());
+    }
+
+    #[test]
+    fn a_failed_install_is_an_error_and_can_be_tried_again() {
+        let mut app = app();
+        app.update_available = Some("9.9.9".into());
+        app.update_installing = true;
+        execute_command(
+            &mut app,
+            Command::UpdateInstallFinished(InstallOutcome::Failed("no network".into())),
+        );
+        assert!(!app.update_installing);
+        assert_eq!(app.update_available.as_deref(), Some("9.9.9"));
+        let note = app.notifications.current().expect("a message");
+        assert_eq!(
+            note.kind,
+            crate::app::notifications::NotificationKind::Error
+        );
+        assert!(note.message.contains("no network"), "{}", note.message);
     }
 
     /// The start-up check arrives seconds in, with no regard for what is being
@@ -8815,6 +8955,12 @@ five",
                     let mut app = App::fixture_in(dir.path());
                     app.git.discover(dir.path());
                     assert_eq!(app.git.is_repository(), repository);
+                    // The second world also has a newer release known, which
+                    // is what enables Install Update (ADR-089). A headless
+                    // `App` has no channel, so running it reaches nothing.
+                    if repository {
+                        app.update_available = Some("9.9.9".into());
+                    }
                     app.open_path(&dir.path().join("src/main.rs"), None)
                         .unwrap();
                     execute_command(&mut app, Command::MenuOpen(menu_index));

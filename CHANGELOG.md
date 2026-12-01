@@ -26,6 +26,18 @@ version, so that heading becomes the new version's on the way out (see
   a removed `-- comment` of SQL or Lua is no longer drawn as a file header. Unified,
   context and normal diffs are all read, and a fenced ```` ```diff ```` block in the
   Markdown preview is coloured the same way (ADR-087).
+- **A newer release can be installed from inside the editor.** When a check finds one, its
+  dialog offers **Update** next to **Later**, and *Help ▸ Install Update* does the same
+  from the menu (the start-up notice points there). The editor downloads the release for
+  its own platform, checks it against the published SHA-256, makes sure the new binary
+  runs, and swaps it in place of the one that is running. Restart to use it. A directory
+  the editor cannot write to, such as `/usr/local/bin` without sudo, is reported before
+  anything is downloaded (ADR-089).
+
+##  [0.1.11] — 2026-11-26
+
+### Added
+
 - **A Markdown file can be read typeset.** `F7` — or *View ▸ Markdown Preview* — swaps a
   `.md` tab between its text and a read-only preview: headings in colour with the top two
   underlined, bullets and numbers with hanging indents, ticked and unticked task boxes,

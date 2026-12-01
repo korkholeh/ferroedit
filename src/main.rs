@@ -469,6 +469,7 @@ fn handle_event(app: &mut App, rects: &LayoutRects, event: AppEvent) {
         AppEvent::FilesChanged(change) => Some(Command::ExternalChange(change)),
         // And the update check's one answer, through it as well.
         AppEvent::UpdateChecked(check) => Some(Command::UpdateCheckFinished(check)),
+        AppEvent::UpdateInstalled(outcome) => Some(Command::UpdateInstallFinished(outcome)),
     };
 
     if let Some(command) = command {

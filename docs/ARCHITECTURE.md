@@ -18,7 +18,7 @@ filesystem/    → lazy tree, file IO
 git/           → GitService (subprocess), porcelain=v2 parser, log reader, worker thread
 syntax/        → syntect wrapper + per-line highlight cache
 config/        → TOML settings, theme
-update/        → the release check: one subprocess, one thread (ADR-065)
+update/        → the release check and the self-install: subprocesses on a thread (ADR-065, ADR-089)
 commands/      → Command enum + execute()
 ```
 
@@ -73,6 +73,7 @@ src/
   syntax/    mod.rs highlighter.rs cache.rs
   config/    mod.rs settings.rs
   update/    mod.rs           # curl/wget → the newest release tag (ADR-065)
+             install.rs       # download, verify, rename over current_exe (ADR-089)
 ```
 
 ## 3. Event loop

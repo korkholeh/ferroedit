@@ -783,6 +783,12 @@ the per-file quit walk, the Open browser and green CI done)
   `install.sh` already needs, so the binary gained no HTTP client and the musl builds are
   unchanged. `Settings::default` had to be written out: `check-for-updates` is the first
   setting whose default is not the zero value.
+- **Installing a newer release** (SPEC §66, ADR-089). The check's dialog has Update and
+  Later, and *Help ▸ Install Update* is enabled once a check has found something. The
+  install repeats `install.sh` on a thread: tarball and `.sha256` by `curl`/`wget`, hash
+  by `sha256sum`/`shasum`, `tar`, a `--version` run of the new binary, then a rename over
+  `current_exe`. It ends with a dialog asking for a restart. An ignored test runs the
+  whole path against a real release.
 
 - **Commit history** (ADR-068, ADR-069). Three histories in one viewer, in a tab beside the
   diffs: the repository's (*Git ▸ Log*, `l` in the panel), one file's (*File History*, `h`,

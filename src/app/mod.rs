@@ -281,6 +281,11 @@ pub struct App {
     /// root changes (ADR-051). `None` in every headless test, which is also
     /// what makes those tests spawn no threads.
     pub events: Option<Sender<AppEvent>>,
+    /// The newer release the last update check found, which is what
+    /// *Help ▸ Install Update* installs (ADR-089). Cleared once it is in place.
+    pub update_available: Option<String>,
+    /// An install is downloading or unpacking, so a second one is not started.
+    pub update_installing: bool,
     /// The large file being read a slice at a time, while one is (ADR-077).
     /// Its tab does not exist until the read lands: an empty tab that fills in
     /// later would be a window the user could type into and scroll through
@@ -329,6 +334,8 @@ impl App {
             help_cols: 0,
             dialog_rows: 0,
             events: None,
+            update_available: None,
+            update_installing: false,
             opening: None,
             watch: None,
             should_quit: false,

@@ -11,6 +11,7 @@ use crossterm::event::{self as term, Event, KeyEvent, KeyEventKind, MouseEvent};
 
 use crate::filesystem::watcher::FsChange;
 use crate::git::JobOutcome;
+use crate::update::install::InstallOutcome;
 use crate::update::UpdateCheck;
 
 /// Everything the main loop can be woken by.
@@ -34,6 +35,8 @@ pub enum AppEvent {
     /// the same terms as the other two. It arrives once per check and may
     /// never arrive at all, which is why nothing waits for it.
     UpdateChecked(UpdateCheck),
+    /// A finished install of a newer release (ADR-089), on the same terms.
+    UpdateInstalled(InstallOutcome),
 }
 
 /// Reads terminal events on a dedicated thread.

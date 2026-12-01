@@ -16,6 +16,7 @@ use crate::editor::cursor::Motion;
 use crate::editor::document::LineEnding;
 use crate::filesystem::watcher::FsChange;
 use crate::git::JobOutcome;
+use crate::update::install::InstallOutcome;
 use crate::update::UpdateCheck;
 
 /// An operation that needs a name or a path typed before it can run
@@ -559,6 +560,12 @@ pub enum Command {
     /// A finished check, arriving from its own thread through the same door
     /// every other producer uses (ARCHITECTURE invariant 3).
     UpdateCheckFinished(UpdateCheck),
+    /// Downloads the release the last check found and puts it in place of the
+    /// running binary (ADR-089). Greyed on the menu until a check has found
+    /// one, and while an install is already under way.
+    InstallUpdate,
+    /// A finished install, arriving from its own thread like the check.
+    UpdateInstallFinished(InstallOutcome),
 
     /// The Help menu's Shortcuts entry, and `F1`: the key tables on screen
     /// (SPEC §6). A pager, like the diff viewer, over `docs::sections()`.
@@ -877,6 +884,8 @@ impl Command {
                 "Look for a new release at start-up, or stop looking".into()
             }
             Self::UpdateCheckFinished(_) => "Report what the update check found".into(),
+            Self::InstallUpdate => "Download and install the newer release".into(),
+            Self::UpdateInstallFinished(_) => "Report what the update install did".into(),
 
             Self::ShowHelp => "Show the keyboard shortcuts".into(),
             Self::HelpClose => "Close the help screen".into(),
@@ -1145,6 +1154,7 @@ pub static MENUS: &[MenuDef] = &[
             item("About", Command::ShowAbout),
             SEP,
             item("Check for Updates", Command::CheckForUpdates),
+            item("Install Update", Command::InstallUpdate),
             // A switch rather than a submenu: the entry runs the same command
             // whichever way it is pointing, and the status bar says which way
             // it went. The View menu's Word Wrap is the same shape.
@@ -1200,6 +1210,8 @@ pub fn menu_enabled(app: &App, command: &Command) -> bool {
         // plain directory: it is `rev-parse` run again, which is how a
         // repository made in another window is found.
         Command::GitRefresh => true,
+        // Only once a check has found something newer, and not twice at once.
+        Command::InstallUpdate => app.update_available.is_some() && !app.update_installing,
         other => !needs_repository(other) || app.git.is_repository(),
     }
 }
@@ -1426,7 +1438,11 @@ mod tests {
             .iter()
             .find(|menu| menu.title == "Help")
             .expect("a Help menu");
-        for command in [Command::CheckForUpdates, Command::ToggleUpdateChecks] {
+        for command in [
+            Command::CheckForUpdates,
+            Command::InstallUpdate,
+            Command::ToggleUpdateChecks,
+        ] {
             assert!(
                 help.entries().any(|item| item.command == command),
                 "no entry runs {command:?}"

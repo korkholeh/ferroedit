@@ -3443,3 +3443,44 @@ when the light is due to go out, the same way it wakes for an expiring notificat
 
 **Cost.** One module, a `Command` variant, three `LayoutRects` fields, a field on `App`,
 and the caret's cell moved out of the editor's renderer into a function of its own.
+
+## ADR-089: The editor installs a newer release, but only when asked
+
+**Decision.** When a check (ADR-065) finds a newer release, the editor can now put it in
+place. The dialog a user-started check opens has two buttons, Update and Later, and
+*Help ▸ Install Update* does the same from the menu. The entry is greyed until a check has
+found something and while an install is running; the start-up notification names it.
+`update::install` runs on its own thread and answers on the main loop's channel, like the
+check. It finishes with a dialog that says to restart, or with an error on the status bar.
+
+**Same steps as `install.sh`.** Download `ferroedit-<target>.tar.gz` and its `.sha256` from
+the release with `curl` or `wget`, check the hash with `sha256sum` or `shasum`, unpack with
+`tar`, copy beside the destination and `rename(2)` over it. The rename is atomic and unlinks
+the old inode, so the running editor keeps running and an interrupted copy never leaves a
+truncated binary. Still no HTTP client, TLS stack or archive crate in the binary
+(ADR-003, ADR-065): every program used is one the install script already requires.
+
+**Two differences from the script.** The target is the one this binary was compiled for,
+not what `uname` says, so a build keeps its architecture. The destination is the running
+file (`current_exe`, with symlinks resolved), not `~/.local/bin`, because updating a copy
+somewhere else would leave the one on `PATH` as old as before. There is also no
+`FERROEDIT_NO_VERIFY`: that escape is for a person reading a warning in a shell, and a
+background install has nobody reading.
+
+**Checked before it replaces anything.** The directory is tested for writability before
+any download, since `/usr/local/bin` without sudo is the commonest failure. The unpacked
+binary is run with `--version` and must name the version asked for. A download can match
+its checksum and still be the wrong build or not start; finding that out after the rename
+would leave the user with no editor.
+
+**Why never automatic.** A check is a request to a third party; replacing a program is a
+change to the user's machine. The first already has an off switch (ADR-065). The second
+happens only on a button press, so neither a start-up check nor a menu check can start it.
+
+**Why no restart.** The running process cannot become the new binary without exec'ing it,
+and that would throw away unsaved buffers, undo history and the terminal state. The dialog
+says to restart and leaves quitting, with its own unsaved-changes prompt, to the user.
+
+**Cost.** One module, two `Command` variants, one `AppEvent` variant, two fields on `App`.
+The test that runs every menu entry gains a known release in its second world, so the
+new entry has a state that enables it.
